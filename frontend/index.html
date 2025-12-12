@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电瓶车大战大鹅</title>
+    <style>
+        /* 页面基础样式 */
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #f7f7f7;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        /* 游戏容器 */
+        #game {
+            width: min(900px, 96vw);
+            height: 280px;
+            border-bottom: 2px solid #333;
+            margin: auto;
+            position: relative;
+            background-color: #fff;
+            overflow: hidden; /* 隐藏超出边界的元素 */
+            box-sizing: border-box;
+        }
+
+        /* 电瓶车 (主角) */
+        #character {
+            width: 64px;
+            height: 64px;
+            position: absolute;
+            bottom: 0; /* 初始在地板上 */
+            left: 20px; /* 固定在左侧 */
+            z-index: 2;
+        }
+
+        #character img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* 鹅 (障碍物) */
+        #block {
+            width: 56px;
+            height: 56px;
+            position: absolute;
+            bottom: 0;
+            left: 100%; /* 初始在容器右侧边缘 */
+            z-index: 1;
+        }
+
+        #block img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* 跳跃动画类 */
+        .animate {
+            animation: jump 500ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 跳跃的关键帧 - 调整了高度确保能跳过去 */
+        @keyframes jump {
+            0% { bottom: 0; }
+            30% { bottom: 160px; } /* 放大画面后相应提高跳跃高度 */
+            70% { bottom: 160px; } /* 稍微滞空一下，手感更好 */
+            100% { bottom: 0; }
+        }
+
+        /* 障碍物移动动画 */
+        .obstacle-move {
+            animation: block 1.5s infinite linear;
+        }
+
+        @keyframes block {
+            0% { left: 100%; }
+            100% { left: -60px; }
+        }
+
+        /* UI 控件样式 */
+        #ui-layer {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 10;
+        }
+
+        #name-row {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        #username {
+            width: 240px;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            box-sizing: border-box;
+        }
+
+        #random-name-btn {
+            padding: 10px 12px;
+            font-size: 14px;
+            background-color: #666;
+            box-shadow: none;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 18px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            box-shadow: 0 4px #2e7d32;
+        }
+
+        button:active {
+            box-shadow: 0 2px #2e7d32;
+            transform: translateY(2px);
+        }
+
+        #score {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        #change-user-btn {
+            position: absolute;
+            top: 46px;
+            right: 10px;
+            padding: 6px 10px;
+            font-size: 12px;
+            background-color: #666;
+            box-shadow: none;
+            border-radius: 6px;
+            z-index: 9;
+        }
+
+        #leaderboard-widget {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            z-index: 9;
+        }
+
+        #leaderboard-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        #leaderboard-btn {
+            padding: 6px 10px;
+            font-size: 12px;
+            box-shadow: none;
+            border-radius: 6px;
+        }
+
+        #podium {
+            display: flex;
+            align-items: flex-end;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .podium-col {
+            width: 92px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fafafa;
+            padding: 6px;
+            box-sizing: border-box;
+            text-align: center;
+            position: relative;
+        }
+
+        .podium-col .place {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+
+        .podium-col .title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .podium-col .score {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .podium-col .meta {
+            font-size: 11px;
+            color: #666;
+            margin-top: 2px;
+        }
+
+        .podium-1 { height: 86px; }
+        .podium-2 { height: 72px; }
+        .podium-3 { height: 62px; }
+
+        .badge-new {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #ff5252;
+            color: #fff;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 999px;
+            border: 2px solid #fff;
+        }
+
+        #leaderboard-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.45);
+            z-index: 20;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #leaderboard-card {
+            width: min(720px, 92vw);
+            max-height: 240px;
+            background: #fff;
+            border-radius: 10px;
+            padding: 10px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        #leaderboard-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        #leaderboard-card-header h3 {
+            margin: 0;
+            font-size: 14px;
+        }
+
+        #leaderboard-close {
+            padding: 6px 10px;
+            font-size: 12px;
+            background-color: #666;
+            box-shadow: none;
+        }
+
+        #leaderboard-list {
+            height: 120px;
+            overflow: auto;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+
+        .lb-row {
+            display: grid;
+            grid-template-columns: 48px 1fr 90px 70px;
+            gap: 6px;
+            padding: 6px 8px;
+            border-bottom: 1px solid #f2f2f2;
+            align-items: center;
+            font-size: 12px;
+        }
+
+        .lb-row:last-child { border-bottom: none; }
+
+        .lb-rank { font-weight: bold; }
+        .lb-score { font-weight: bold; text-align: right; }
+        .lb-time { text-align: right; color: #555; }
+        .lb-new { color: #ff5252; font-weight: bold; }
+
+        .hidden {
+            display: none !important;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div id="game">
+        <div id="score">Score: 0</div>
+
+        <button id="change-user-btn" class="hidden" type="button" onclick="toggleUserEdit()">更改用户</button>
+
+        <div id="leaderboard-widget" class="hidden">
+            <div id="leaderboard-controls">
+                <button id="leaderboard-btn" type="button" onclick="openLeaderboard()">查看排行榜</button>
+            </div>
+        </div>
+
+        <div id="leaderboard-panel" class="hidden" role="dialog" aria-modal="true" onclick="onLeaderboardBackdropClick(event)">
+            <div id="leaderboard-card">
+                <div id="leaderboard-card-header">
+                    <h3>排行榜</h3>
+                    <button id="leaderboard-close" type="button" onclick="closeLeaderboard()">关闭</button>
+                </div>
+
+                <div id="podium" aria-label="排行榜前三领奖台">
+                    <div class="podium-col podium-2" id="podium-2">
+                        <div class="place">二</div>
+                        <div class="title">秋名山车神</div>
+                        <div class="score">-</div>
+                        <div class="meta">-</div>
+                    </div>
+                    <div class="podium-col podium-1" id="podium-1">
+                        <div class="place">一</div>
+                        <div class="title">秋名山车神</div>
+                        <div class="score">-</div>
+                        <div class="meta">-</div>
+                    </div>
+                    <div class="podium-col podium-3" id="podium-3">
+                        <div class="place">三</div>
+                        <div class="title">秋名山车神</div>
+                        <div class="score">-</div>
+                        <div class="meta">-</div>
+                    </div>
+                </div>
+
+                <div id="leaderboard-list"></div>
+            </div>
+        </div>
+
+        <div id="character"><img src="car.png" alt="电瓶车"></div>
+        <div id="block"><img src="duck.png" alt="鹅"></div>
+
+        <div id="ui-layer">
+            <h2 id="game-msg" class="hidden">Game Over</h2>
+
+            <div id="name-row">
+                <input id="username" type="text" maxlength="24" placeholder="请输入用户名（可点随机）" />
+                <button id="random-name-btn" type="button" onclick="fillRandomName()">随机</button>
+            </div>
+
+            <button id="start-btn" onclick="startGame()">开始游戏</button>
+        </div>
+    </div>
+
+    <script>
+        var character = document.getElementById("character");
+        var block = document.getElementById("block");
+        var startBtn = document.getElementById("start-btn");
+        var gameMsg = document.getElementById("game-msg");
+        var scoreSpan = document.getElementById("score");
+
+        var isGameRunning = false;
+        var score = 0;
+        var checkDeadInterval;
+        var scoreInterval;
+
+        // 后端 API（默认后端跑在 3001）
+        var API_BASE = "http://localhost:3001";
+        var sessionId = null;
+        var sessionStartMs = 0;
+        var reportInterval;
+        var lastReportedScore = -1;
+
+        var baselineBestScore = 0; // 本局开始前的历史最高分
+
+        var usernameInput = document.getElementById('username');
+        var nameRow = document.getElementById('name-row');
+        var randomNameBtn = document.getElementById('random-name-btn');
+        var changeUserBtn = document.getElementById('change-user-btn');
+        var lockedUsername = '';
+
+        var podium1 = document.getElementById('podium-1');
+        var podium2 = document.getElementById('podium-2');
+        var podium3 = document.getElementById('podium-3');
+        var leaderboardWidget = document.getElementById('leaderboard-widget');
+        var leaderboardPanel = document.getElementById('leaderboard-panel');
+        var leaderboardList = document.getElementById('leaderboard-list');
+
+        function onLeaderboardBackdropClick(e) {
+            if (e && e.target === leaderboardPanel) closeLeaderboard();
+        }
+
+        function formatDurationMs(ms) {
+            if (!ms && ms !== 0) return '-';
+            var totalSeconds = Math.floor(ms / 1000);
+            var m = Math.floor(totalSeconds / 60);
+            var s = totalSeconds % 60;
+            return (m > 0 ? (m + 'm') : '') + s + 's';
+        }
+
+        function generateRandomName() {
+            var animals = ['大鹅', '小鹅', '飞车', '电瓶', '漂移', '诺米', '风驰', '闪电', '疾风', '猛冲'];
+            var styles = ['选手', '车手', '高手', '新人', '王者', '勇士', '大师'];
+            var a = animals[Math.floor(Math.random() * animals.length)];
+            var s = styles[Math.floor(Math.random() * styles.length)];
+            var num = String(Math.floor(100 + Math.random() * 900));
+            return a + s + num;
+        }
+
+        function fillRandomName() {
+            if (!usernameInput) return;
+            usernameInput.value = generateRandomName();
+            usernameInput.focus();
+        }
+
+        function lockUsername(name) {
+            lockedUsername = name || '';
+            if (usernameInput) {
+                usernameInput.value = lockedUsername;
+                usernameInput.disabled = true;
+            }
+            if (randomNameBtn) randomNameBtn.disabled = true;
+            if (nameRow) nameRow.classList.add('hidden');
+        }
+
+        function unlockUsername() {
+            if (usernameInput) usernameInput.disabled = false;
+            if (randomNameBtn) randomNameBtn.disabled = false;
+            if (nameRow) nameRow.classList.remove('hidden');
+            if (usernameInput) {
+                usernameInput.focus();
+                usernameInput.select();
+            }
+        }
+
+        function toggleUserEdit() {
+            // 仅在非游戏进行中允许更改
+            if (isGameRunning) return;
+            if (!nameRow) return;
+            var isHidden = nameRow.classList.contains('hidden');
+            if (isHidden) {
+                unlockUsername();
+            } else {
+                // 重新锁定（但不自动生成）
+                var name = usernameInput ? usernameInput.value.trim() : '';
+                if (!name) name = lockedUsername || '';
+                lockUsername(name);
+            }
+        }
+
+        async function fetchLeaderboard(limit) {
+            try {
+                var resp = await fetch(API_BASE + '/api/leaderboard?limit=' + encodeURIComponent(limit || 50));
+                if (!resp.ok) return [];
+                var data = await resp.json();
+                return Array.isArray(data.rows) ? data.rows : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function clearNewBadges() {
+            [podium1, podium2, podium3].forEach(function(col){
+                var badge = col.querySelector('.badge-new');
+                if (badge) badge.remove();
+            });
+        }
+
+        function setPodiumCol(colEl, row, labelPlaceZh, isNew) {
+            colEl.querySelector('.place').innerText = labelPlaceZh;
+            colEl.querySelector('.title').innerText = '秋名山车神';
+            if (!row) {
+                colEl.querySelector('.score').innerText = '-';
+                colEl.querySelector('.meta').innerText = '-';
+                return;
+            }
+            colEl.querySelector('.score').innerText = String(row.final_score);
+            var name = row.username ? String(row.username) : '匿名';
+            colEl.querySelector('.meta').innerText = name + ' · ' + formatDurationMs(row.duration_ms);
+            if (isNew) {
+                var badge = document.createElement('div');
+                badge.className = 'badge-new';
+                badge.innerText = 'NEW';
+                colEl.appendChild(badge);
+            }
+        }
+
+        async function refreshLeaderboardUI(newSessionId, newFinalScore) {
+            var rows = await fetchLeaderboard(50);
+
+            clearNewBadges();
+            setPodiumCol(podium1, rows[0], '一', false);
+            setPodiumCol(podium2, rows[1], '二', false);
+            setPodiumCol(podium3, rows[2], '三', false);
+
+            // NEW 逻辑：本局分数超过本局开始前的历史最高分
+            if (newSessionId && Number.isFinite(newFinalScore) && newFinalScore > baselineBestScore) {
+                if (rows[0] && rows[0].id === newSessionId) {
+                    clearNewBadges();
+                    setPodiumCol(podium1, rows[0], '一', true);
+                    setPodiumCol(podium2, rows[1], '二', false);
+                    setPodiumCol(podium3, rows[2], '三', false);
+                }
+            }
+
+            if (leaderboardList) {
+                leaderboardList.innerHTML = '';
+                if (!rows.length) {
+                    leaderboardList.innerHTML = '<div class="lb-row"><div class="lb-rank">-</div><div>暂无数据</div><div class="lb-score">-</div><div class="lb-time">-</div></div>';
+                    return;
+                }
+                rows.forEach(function(r, idx){
+                    var rowEl = document.createElement('div');
+                    rowEl.className = 'lb-row';
+
+                    var isNewRow = (newSessionId && r.id === newSessionId && Number.isFinite(newFinalScore) && newFinalScore > baselineBestScore);
+
+                    var displayName = r.username ? String(r.username) : '匿名';
+
+                    rowEl.innerHTML =
+                        '<div class="lb-rank">#' + (idx + 1) + '</div>' +
+                        '<div>' + (idx < 3 ? ('秋名山车神' + (idx === 0 ? ' 一' : idx === 1 ? ' 二' : ' 三')) : '车手') + ' · ' + displayName + (isNewRow ? ' <span class="lb-new">NEW</span>' : '') + '</div>' +
+                        '<div class="lb-score">' + r.final_score + '</div>' +
+                        '<div class="lb-time">' + formatDurationMs(r.duration_ms) + '</div>';
+                    leaderboardList.appendChild(rowEl);
+                });
+            }
+        }
+
+        function openLeaderboard() {
+            if (!leaderboardPanel) return;
+            leaderboardPanel.classList.remove('hidden');
+            refreshLeaderboardUI(null, null);
+        }
+
+        function closeLeaderboard() {
+            if (!leaderboardPanel) return;
+            leaderboardPanel.classList.add('hidden');
+        }
+
+        function getDisplayScore() {
+            return Math.floor(score / 10);
+        }
+
+        async function startSession(username) {
+            try {
+                // 记录本局开始前的历史最高分，用于判断 NEW
+                var beforeRows = await fetchLeaderboard(1);
+                baselineBestScore = beforeRows && beforeRows[0] ? Number(beforeRows[0].final_score) : 0;
+
+                var safeUsername = (username || '').trim();
+                if (!safeUsername) safeUsername = null;
+
+                var resp = await fetch(API_BASE + "/api/sessions/start", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ username: safeUsername })
+                });
+                if (!resp.ok) return;
+                var data = await resp.json();
+                sessionId = data.sessionId;
+                sessionStartMs = Date.now();
+                lastReportedScore = -1;
+            } catch (e) {
+                // 忽略网络错误，不影响游戏
+            }
+        }
+
+        async function reportProgress() {
+            if (!isGameRunning) return;
+            if (!sessionId) return;
+
+            var displayScore = getDisplayScore();
+            // 只有分数变化才上报，减少写库频率
+            if (displayScore === lastReportedScore) return;
+            lastReportedScore = displayScore;
+
+            var elapsedMs = Date.now() - sessionStartMs;
+
+            try {
+                await fetch(API_BASE + "/api/sessions/" + encodeURIComponent(sessionId) + "/update", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ score: displayScore, elapsedMs: elapsedMs })
+                });
+            } catch (e) {
+                // 忽略网络错误
+            }
+        }
+
+        async function endSession() {
+            if (!sessionId) return;
+
+            var finalScore = getDisplayScore();
+            var durationMs = Math.max(0, Date.now() - sessionStartMs);
+            var id = sessionId;
+            sessionId = null;
+
+            try {
+                await fetch(API_BASE + "/api/sessions/" + encodeURIComponent(id) + "/end", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ finalScore: finalScore, durationMs: durationMs })
+                });
+            } catch (e) {
+                // 忽略网络错误
+            }
+
+            // 结束后刷新领奖台/榜单（带 NEW 判断）
+            refreshLeaderboardUI(id, finalScore);
+        }
+
+        // 跳跃核心逻辑
+        function jump() {
+            if (!isGameRunning) return;
+            if (character.classList.contains("animate")) return;
+
+            character.classList.add("animate");
+            setTimeout(function(){
+                character.classList.remove("animate");
+            }, 500);
+        }
+
+        // 游戏开始逻辑
+        async function startGame() {
+            if (isGameRunning) return;
+
+            // 游戏进行中不显示排行榜；并确保弹层关闭
+            if (leaderboardWidget) leaderboardWidget.classList.add('hidden');
+            closeLeaderboard();
+
+            // 开局锁定用户名（为空则自动生成）
+            var name = usernameInput ? usernameInput.value.trim() : '';
+            if (!name) {
+                name = generateRandomName();
+            }
+            lockUsername(name);
+            if (changeUserBtn) changeUserBtn.classList.add('hidden');
+
+            isGameRunning = true;
+            score = 0;
+            scoreSpan.innerText = "Score: 0";
+
+            startBtn.classList.add("hidden");
+            gameMsg.classList.add("hidden");
+
+            block.classList.add("obstacle-move");
+
+            checkDeadInterval = setInterval(checkCollision, 10);
+
+            scoreInterval = setInterval(function(){
+                score++;
+                scoreSpan.innerText = "Score: " + getDisplayScore();
+            }, 100);
+
+            await startSession(lockedUsername);
+            clearInterval(reportInterval);
+            reportInterval = setInterval(reportProgress, 500);
+        }
+
+        // 碰撞检测
+        function checkCollision() {
+            var a = character.getBoundingClientRect();
+            var b = block.getBoundingClientRect();
+
+            // 轻微缩小判定框，避免“擦边就死”
+            var padding = 6;
+            var ax1 = a.left + padding;
+            var ay1 = a.top + padding;
+            var ax2 = a.right - padding;
+            var ay2 = a.bottom - padding;
+            var bx1 = b.left + padding;
+            var by1 = b.top + padding;
+            var bx2 = b.right - padding;
+            var by2 = b.bottom - padding;
+
+            var isOverlap = ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
+            if (isOverlap) gameOver();
+        }
+
+        // 游戏结束逻辑
+        function gameOver() {
+            if (!isGameRunning) return;
+            isGameRunning = false;
+
+            block.classList.remove("obstacle-move");
+
+            clearInterval(checkDeadInterval);
+            clearInterval(scoreInterval);
+            clearInterval(reportInterval);
+
+            // 尝试上报最终结果
+            endSession();
+
+            // 游戏结束后才显示领奖台/排行榜入口
+            if (leaderboardWidget) leaderboardWidget.classList.remove('hidden');
+
+            // 游戏结束后允许通过右上角按钮修改用户名（用于下一局）
+            if (changeUserBtn) changeUserBtn.classList.remove('hidden');
+
+            gameMsg.innerText = "你被鹅撞飞了!";
+            gameMsg.classList.remove("hidden");
+            startBtn.innerText = "再来一次";
+            startBtn.classList.remove("hidden");
+        }
+
+        document.addEventListener('keydown', function(event) {
+            if (event.code === 'Escape') {
+                closeLeaderboard();
+                return;
+            }
+            if(event.code === 'Space' || event.code === 'ArrowUp') {
+                event.preventDefault();
+                jump();
+            }
+        });
+
+        document.body.addEventListener('click', function(e) {
+            if(e.target.id !== 'start-btn') {
+                jump();
+            }
+        });
+
+        // 首次进入：只显示开始游戏（排行榜隐藏）
+        if (leaderboardWidget) leaderboardWidget.classList.add('hidden');
+        closeLeaderboard();
+        if (changeUserBtn) changeUserBtn.classList.add('hidden');
+        if (nameRow) nameRow.classList.remove('hidden');
+        if (usernameInput) usernameInput.disabled = false;
+        if (randomNameBtn) randomNameBtn.disabled = false;
+
+    </script>
+</body>
+</html>
